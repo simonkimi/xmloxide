@@ -448,6 +448,21 @@ char *xmloxide_serialize_html(const xmloxide_document *doc);
  */
 char *xmloxide_serialize_html5(const xmloxide_document *doc);
 
+/**
+ * Serializes a single node and its descendants to HTML (libxml2 HTML 4.01).
+ * Returns a caller-owned C string that must be freed with
+ * xmloxide_free_string(). Returns NULL on failure.
+ */
+char *xmloxide_serialize_html_node(const xmloxide_document *doc, uint32_t node);
+
+/**
+ * Serializes a single node and its descendants using the WHATWG HTML
+ * serialization algorithm (DOM outerHTML).
+ * Returns a caller-owned C string that must be freed with
+ * xmloxide_free_string(). Returns NULL on failure.
+ */
+char *xmloxide_serialize_html5_node(const xmloxide_document *doc, uint32_t node);
+
 /* ---------- Validation ---------- */
 
 /**

@@ -512,6 +512,28 @@ impl Document {
         result
     }
 
+    /// Serializes this node and its descendants as HTML (DOM `outerHTML`).
+    ///
+    /// Uses the WHATWG HTML serializer, so the result includes the node
+    /// itself. For libxml2 HTML 4.01 subtree output, use
+    /// [`serialize_html_node`](crate::serial::html::serialize_html_node).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use xmloxide::css::select;
+    /// use xmloxide::html5::parse_html5;
+    ///
+    /// let doc = parse_html5(r#"<div class="a"><span>Hi</span></div>"#).unwrap();
+    /// let root = doc.root_element().unwrap();
+    /// let div = select(&doc, root, "div.a").unwrap()[0];
+    /// assert_eq!(doc.outer_html(div), r#"<div class="a"><span>Hi</span></div>"#);
+    /// ```
+    #[must_use]
+    pub fn outer_html(&self, id: NodeId) -> String {
+        crate::serial::html::serialize_html5_node(self, id)
+    }
+
     fn collect_text(&self, id: NodeId, buf: &mut String) {
         match &self.node(id).kind {
             NodeKind::Text { content } | NodeKind::CData { content } => {
@@ -1463,6 +1485,7 @@ mod tests {
         doc.append_child(bold, text2);
 
         assert_eq!(doc.text_content(p), "hello world");
+        assert_eq!(doc.outer_html(p), "<p>hello <b>world</b></p>");
     }
 
     #[test]

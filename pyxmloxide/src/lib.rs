@@ -76,6 +76,11 @@ impl Document {
         self.inner.text_content(node.id)
     }
 
+    /// Serialize a node and its descendants as HTML (DOM `outerHTML`).
+    fn outer_html(&self, node: &NodeId) -> String {
+        self.inner.outer_html(node.id)
+    }
+
     /// Get the node type as a string.
     fn node_type(&self, node: &NodeId) -> &str {
         match &self.inner.node(node.id).kind {

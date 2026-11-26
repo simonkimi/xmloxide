@@ -75,6 +75,12 @@ impl WasmDocument {
         self.inner.text_content(node.id)
     }
 
+    /// Serialize a node and its descendants as HTML (DOM `outerHTML`).
+    #[wasm_bindgen(js_name = outerHtml)]
+    pub fn outer_html(&self, node: &WasmNodeId) -> String {
+        self.inner.outer_html(node.id)
+    }
+
     /// Get the node type as a string.
     #[wasm_bindgen(js_name = nodeType)]
     pub fn node_type(&self, node: &WasmNodeId) -> String {

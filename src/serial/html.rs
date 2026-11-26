@@ -43,7 +43,7 @@ pub fn serialize_html(doc: &Document) -> String {
 
     // Serialize children of the document root (DOCTYPE, elements, etc.)
     for child in doc.children(doc.root()) {
-        serialize_html_node(doc, child, &mut output, reencode);
+        write_html_node(doc, child, &mut output, reencode);
     }
 
     // Trailing newline (matches libxml2 output convention)
@@ -75,13 +75,70 @@ pub fn serialize_html5(doc: &Document) -> String {
     let mut output = String::new();
 
     for child in doc.children(doc.root()) {
-        serialize_html5_node(doc, child, &mut output);
+        write_html5_node(doc, child, &mut output);
     }
 
     if !output.ends_with('\n') {
         output.push('\n');
     }
 
+    output
+}
+
+/// Serializes a single node and its descendants to HTML.
+///
+/// Uses the same libxml2 HTML 4.01 rules as [`serialize_html`], but writes
+/// only `id` and its subtree — no document-level trailing newline. This is
+/// the analogue of libxml2's `htmlNodeDump`.
+///
+/// # Examples
+///
+/// ```
+/// use xmloxide::css::select;
+/// use xmloxide::html::parse_html;
+/// use xmloxide::serial::html::serialize_html_node;
+///
+/// let doc = parse_html("<p>Hello <b>world</b></p>").unwrap();
+/// let root = doc.root_element().unwrap();
+/// let p = select(&doc, root, "p").unwrap()[0];
+/// let html = serialize_html_node(&doc, p);
+/// assert!(html.contains("<p>"));
+/// assert!(html.contains("<b>world</b>"));
+/// ```
+#[must_use]
+pub fn serialize_html_node(doc: &Document, id: NodeId) -> String {
+    let mut output = String::new();
+    let reencode = !detect_utf8_charset(doc);
+    write_html_node(doc, id, &mut output, reencode);
+    output
+}
+
+/// Serializes a single node and its descendants using the WHATWG HTML
+/// serialization algorithm.
+///
+/// This matches DOM `Element.outerHTML`: the node itself is included, void
+/// elements are not self-closed, and non-ASCII is preserved as UTF-8.
+/// For a document-wide dump (with trailing newline), use [`serialize_html5`].
+///
+/// # Examples
+///
+/// ```
+/// use xmloxide::css::select;
+/// use xmloxide::html5::parse_html5;
+/// use xmloxide::serial::html::serialize_html5_node;
+///
+/// let doc = parse_html5(r#"<div class="a"><span>Hi</span></div>"#).unwrap();
+/// let root = doc.root_element().unwrap();
+/// let div = select(&doc, root, "div.a").unwrap()[0];
+/// assert_eq!(
+///     serialize_html5_node(&doc, div),
+///     r#"<div class="a"><span>Hi</span></div>"#
+/// );
+/// ```
+#[must_use]
+pub fn serialize_html5_node(doc: &Document, id: NodeId) -> String {
+    let mut output = String::new();
+    write_html5_node(doc, id, &mut output);
     output
 }
 
@@ -272,7 +329,7 @@ fn maybe_newline_after_close(doc: &Document, id: NodeId, tag: &str, out: &mut St
 }
 
 #[allow(clippy::too_many_lines)]
-fn serialize_html_node(doc: &Document, id: NodeId, out: &mut String, reencode: bool) {
+fn write_html_node(doc: &Document, id: NodeId, out: &mut String, reencode: bool) {
     match &doc.node(id).kind {
         NodeKind::Element {
             name,
@@ -331,12 +388,12 @@ fn serialize_html_node(doc: &Document, id: NodeId, out: &mut String, reencode: b
                     if let NodeKind::Text { content } = &doc.node(child).kind {
                         out.push_str(content);
                     } else {
-                        serialize_html_node(doc, child, out, reencode);
+                        write_html_node(doc, child, out, reencode);
                     }
                 }
             } else {
                 for child in doc.children(id) {
-                    serialize_html_node(doc, child, out, reencode);
+                    write_html_node(doc, child, out, reencode);
                 }
             }
 
@@ -416,7 +473,9 @@ fn serialize_html_node(doc: &Document, id: NodeId, out: &mut String, reencode: b
             out.push_str(">\n");
         }
         NodeKind::Document => {
-            // Should not appear as a child node
+            for child in doc.children(id) {
+                write_html_node(doc, child, out, reencode);
+            }
         }
     }
 }
@@ -580,7 +639,7 @@ fn is_html5_raw_text(tag: &str) -> bool {
 }
 
 /// Serialize a single node for HTML5 output.
-fn serialize_html5_node(doc: &Document, id: NodeId, out: &mut String) {
+fn write_html5_node(doc: &Document, id: NodeId, out: &mut String) {
     match &doc.node(id).kind {
         NodeKind::Element {
             name,
@@ -632,7 +691,7 @@ fn serialize_html5_node(doc: &Document, id: NodeId, out: &mut String) {
                 }
             } else {
                 for child in doc.children(id) {
-                    serialize_html5_node(doc, child, out);
+                    write_html5_node(doc, child, out);
                 }
             }
 
@@ -683,7 +742,7 @@ fn serialize_html5_node(doc: &Document, id: NodeId, out: &mut String) {
         }
         _ => {
             for child in doc.children(id) {
-                serialize_html5_node(doc, child, out);
+                write_html5_node(doc, child, out);
             }
         }
     }
@@ -1066,6 +1125,41 @@ mod tests {
         assert!(
             html.contains("/>"),
             "foreign empty element should self-close: {html}"
+        );
+    }
+
+    // -- Subtree (outerHTML) -------------------------------------------------
+
+    #[test]
+    fn test_serialize_html_node_subtree() {
+        let doc = parse_html("<html><body><div id=\"x\"><p>Hi</p></div><p>after</p></body></html>")
+            .unwrap();
+        let root = doc.root_element().unwrap();
+        let div = crate::css::select(&doc, root, "#x").unwrap()[0];
+        let html = serialize_html_node(&doc, div);
+        assert!(html.contains("<div"), "got: {html}");
+        assert!(
+            html.contains("<p>Hi</p>") || html.contains(">Hi</p>"),
+            "got: {html}"
+        );
+        assert!(
+            !html.contains("<html>"),
+            "should not include ancestors: {html}"
+        );
+        assert!(
+            !html.contains("after"),
+            "should not include siblings: {html}"
+        );
+    }
+
+    #[test]
+    fn test_serialize_html5_node_subtree() {
+        let doc = crate::html5::parse_html5(r#"<div class="a"><span>Hi</span></div>"#).unwrap();
+        let root = doc.root_element().unwrap();
+        let div = crate::css::select(&doc, root, "div.a").unwrap()[0];
+        assert_eq!(
+            serialize_html5_node(&doc, div),
+            r#"<div class="a"><span>Hi</span></div>"#
         );
     }
 }

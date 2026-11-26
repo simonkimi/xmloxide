@@ -1240,6 +1240,52 @@ fn test_serialize_html_null() {
     }
 }
 
+#[test]
+fn test_serialize_html_node() {
+    let html = CString::new("<div id=\"x\"><p>Hi</p></div><p>after</p>").unwrap();
+    let selector = CString::new("#x").unwrap();
+    unsafe {
+        let doc = xmloxide_parse_html(html.as_ptr());
+        assert!(!doc.is_null());
+        let root = xmloxide_doc_root_element(doc);
+        let div = xmloxide_css_select_first(doc, root, selector.as_ptr());
+        assert_ne!(div, 0);
+
+        let output = c_string_to_owned(xmloxide_serialize_html_node(doc, div)).unwrap();
+        assert!(output.contains("<div"), "got: {output}");
+        assert!(output.contains("Hi"), "got: {output}");
+        assert!(!output.contains("after"), "got: {output}");
+
+        xmloxide_free_doc(doc);
+    }
+}
+
+#[test]
+fn test_serialize_html5_node() {
+    let html = CString::new(r#"<div class="a"><span>Hi</span></div>"#).unwrap();
+    let selector = CString::new("div.a").unwrap();
+    unsafe {
+        let doc = xmloxide_parse_html5(html.as_ptr());
+        assert!(!doc.is_null());
+        let root = xmloxide_doc_root_element(doc);
+        let div = xmloxide_css_select_first(doc, root, selector.as_ptr());
+        assert_ne!(div, 0);
+
+        let output = c_string_to_owned(xmloxide_serialize_html5_node(doc, div)).unwrap();
+        assert_eq!(output, r#"<div class="a"><span>Hi</span></div>"#);
+
+        xmloxide_free_doc(doc);
+    }
+}
+
+#[test]
+fn test_serialize_html_node_null() {
+    unsafe {
+        assert!(xmloxide_serialize_html_node(std::ptr::null(), 1).is_null());
+        assert!(xmloxide_serialize_html5_node(std::ptr::null(), 1).is_null());
+    }
+}
+
 // ---------- DTD validation tests ----------
 
 #[test]
